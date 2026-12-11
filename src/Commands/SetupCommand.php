@@ -539,6 +539,16 @@ class SetupCommand extends Command
 
     protected function runStyleLinter()
     {
+        // php-cs-fixer exits before checking anything on a PHP version newer
+        // than the ones it lists, which fails lint on a fresh PHP release for
+        // every project. Let it run; it still prints its own warning.
+        if (getenv('PHP_CS_FIXER_IGNORE_ENV') === false) {
+            putenv('PHP_CS_FIXER_IGNORE_ENV=1');
+
+            // the process runner only forwards variables it finds in $_ENV
+            $_ENV['PHP_CS_FIXER_IGNORE_ENV'] = '1';
+        }
+
         $check = $this->checkMode();
 
         // a pinned config file or a project with its own linter config and no
@@ -621,7 +631,7 @@ class SetupCommand extends Command
 
         if ($lintProcess !== 0) {
             $this->writeln($check
-                ? '<error>Style violations found. Run `composer run lint` locally to fix them.</error>'
+                ? '<error>Style violations found. Run `composer run fmt` locally to fix them.</error>'
                 : '<error>Linting failed. Check your code and try again.</error>');
             return 1;
         }
