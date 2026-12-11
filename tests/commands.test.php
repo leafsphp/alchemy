@@ -573,3 +573,47 @@ XML);
         ->and(file_get_contents(getcwd() . '/phpunit.xml'))->toBe($userConfigBefore)
         ->and(file_exists(getcwd() . '/.alchemy/phpunit.xml.user'))->toBeFalse();
 })->skip(PHP_OS_FAMILY === 'Windows', 'vendor symlink not reliable on Windows runners');
+
+test('lint runs Leaf Guard in a Leaf MVC app and fails when Guard does', function () {
+    writeComposerJson();
+    mkdir(getcwd() . '/src');
+    file_put_contents(getcwd() . '/src/clean.php', "<?php\n\n\$clean = 'yes';\n");
+    file_put_contents(getcwd() . '/alchemy.yml', "app:\n  - src\n\nlint:\n  preset: PSR12\n");
+
+    // a real vendor folder whose entries point at alchemy's own, so the test
+    // can add a package without writing into the repo's vendor
+    $vendor = dirname(__DIR__) . '/vendor';
+    mkdir(getcwd() . '/vendor/leafs', 0777, true);
+
+    foreach (array_diff(scandir($vendor), ['.', '..', 'leafs']) as $entry) {
+        symlink("$vendor/$entry", getcwd() . "/vendor/$entry");
+    }
+
+    foreach (array_diff(scandir("$vendor/leafs"), ['.', '..']) as $entry) {
+        symlink("$vendor/leafs/$entry", getcwd() . "/vendor/leafs/$entry");
+    }
+
+    // no Leaf console here: Guard is skipped
+    [$exit, $output] = alchemy('lint');
+
+    expect($exit)->toBe(0)
+        ->and($output)->not->toContain('Leaf Guard');
+
+    // a Leaf MVC app whose Guard finds something
+    mkdir(getcwd() . '/vendor/leafs/mvc-core/src', 0777, true);
+    file_put_contents(getcwd() . '/vendor/leafs/mvc-core/src/Guard.php', "<?php\n");
+    file_put_contents(getcwd() . '/leaf', "<?php\n\necho \"app/Store.php:3  new PDO\\n\";\nexit(1);\n");
+
+    [$exit, $output] = alchemy('lint');
+
+    expect($output)->toContain('Running Leaf Guard')
+        ->and($output)->toContain('app/Store.php:3')
+        ->and($exit)->toBe(1);
+
+    // and passes again once Guard does
+    file_put_contents(getcwd() . '/leaf', "<?php\n\nexit(0);\n");
+
+    [$exit] = alchemy('lint');
+
+    expect($exit)->toBe(0);
+});

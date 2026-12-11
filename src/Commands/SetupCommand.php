@@ -504,6 +504,41 @@ class SetupCommand extends Command
 
     protected function runLinter()
     {
+        $guard = $this->runLeafGuard();
+        $style = $this->runStyleLinter();
+
+        return $guard ?: $style;
+    }
+
+    /**
+     * In a Leaf MVC app, lint also runs Leaf Guard: it fails on app code that
+     * rebuilds what Leaf ships (raw PDO, hand-rolled cookies and sessions,
+     * request superglobals). Projects without Guard skip this step.
+     */
+    protected function runLeafGuard(): int
+    {
+        $root = getcwd();
+
+        if (!file_exists("$root/leaf") || !file_exists("$root/vendor/leafs/mvc-core/src/Guard.php")) {
+            return 0;
+        }
+
+        $this->writeln("<comment>Running Leaf Guard...</comment>\n");
+
+        $guardProcess = sprout()
+            ->process(PHP_BINARY . ' leaf guard')
+            ->setTimeout(null)
+            ->run(function ($type, $line): void {
+                $this->write($line);
+            });
+
+        $this->writeln('');
+
+        return $guardProcess === 0 ? 0 : 1;
+    }
+
+    protected function runStyleLinter()
+    {
         $check = $this->checkMode();
 
         // a pinned config file or a project with its own linter config and no
